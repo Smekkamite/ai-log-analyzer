@@ -5,15 +5,28 @@ async function analyzeLogWithOllama(logContent) {
     const prompt = `
 You are a senior DevOps engineer.
 
-Analyze this application log.
+Analyze the following application log and return ONLY valid JSON.
 
-Identify:
-- critical errors
-- warnings
-- possible causes
-- suggested fixes
+JSON schema:
+{
+  "severity": "low | medium | high | critical",
+  "summary": "short summary",
+  "issues": [
+    {
+      "type": "error | warning | info",
+      "message": "what happened",
+      "possibleCause": "likely cause",
+      "suggestedFix": "recommended fix"
+    }
+  ],
+  "recommendedActions": [
+    "action 1",
+    "action 2"
+  ]
+}
 
-Return a concise technical analysis.
+Do not include markdown.
+Do not include explanations outside JSON.
 
 LOG:
 ${logContent}
@@ -25,7 +38,17 @@ ${logContent}
       stream: false
     });
 
-    return response.data.response;
+    const raw = response.data.response.trim();
+
+try {
+  return JSON.parse(raw);
+} catch {
+  return {
+    severity: "unknown",
+    summary: "The LLM returned a non-JSON response.",
+    rawResponse: raw
+  };
+}
 
   } catch (error) {
     console.error("Ollama error:", error.message);
