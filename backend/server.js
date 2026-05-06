@@ -1,0 +1,46 @@
+const express = require("express");
+const multer = require("multer");
+const cors = require("cors");
+const fs = require("fs");
+
+const app = express();
+const PORT = process.env.PORT || 3000;
+
+app.use(cors());
+app.use(express.json());
+
+const upload = multer({ dest: "uploads/" });
+
+app.get("/", (req, res) => {
+  res.json({
+    message: "AI Log Analyzer API is running",
+    status: "ok"
+  });
+});
+
+app.post("/upload-log", upload.single("logfile"), (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ error: "No file uploaded" });
+    }
+
+    const fileContent = fs.readFileSync(req.file.path, "utf8");
+
+    fs.unlinkSync(req.file.path);
+
+    res.json({
+      filename: req.file.originalname,
+      size: req.file.size,
+      content: fileContent
+    });
+  } catch (error) {
+    res.status(500).json({
+      error: "Failed to process log file",
+      details: error.message
+    });
+  }
+});
+
+app.listen(PORT, () => {
+  console.log(`Server running on http://localhost:${PORT}`);
+});
