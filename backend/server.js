@@ -18,6 +18,14 @@ app.get("/", (req, res) => {
   });
 });
 
+app.get("/health", (req, res) => {
+  res.json({
+    status: "healthy",
+    service: "ai-log-analyzer-api",
+    timestamp: new Date().toISOString()
+  });
+});
+
 app.post("/upload-log", upload.single("logfile"), (req, res) => {
   try {
     if (!req.file) {
