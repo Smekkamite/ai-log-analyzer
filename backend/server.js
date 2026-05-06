@@ -2,7 +2,7 @@ const express = require("express");
 const multer = require("multer");
 const cors = require("cors");
 const fs = require("fs");
-
+const { analyzeLogWithOllama } = require("./services/ollamaProvider");
 const app = express();
 const PORT = process.env.PORT || 3000;
 
@@ -40,7 +40,32 @@ app.post("/upload-log", upload.single("logfile"), (req, res) => {
     });
   }
 });
+app.post("/analyze-log", upload.single("logfile"), async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({
+        error: "No file uploaded"
+      });
+    }
 
+    const fileContent = fs.readFileSync(req.file.path, "utf8");
+
+    fs.unlinkSync(req.file.path);
+
+    const analysis = await analyzeLogWithOllama(fileContent);
+
+    res.json({
+      filename: req.file.originalname,
+      analysis
+    });
+
+  } catch (error) {
+    res.status(500).json({
+      error: "Analysis failed",
+      details: error.message
+    });
+  }
+});
 app.listen(PORT, () => {
   console.log(`Server running on http://localhost:${PORT}`);
 });
