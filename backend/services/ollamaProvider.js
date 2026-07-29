@@ -1,8 +1,8 @@
-const axios = require("axios");
+const OLLAMA_URL = process.env.OLLAMA_URL || "http://127.0.0.1:11434/api/generate";
+const OLLAMA_MODEL = process.env.OLLAMA_MODEL || "llama3.1:8b";
 
-async function analyzeLogWithOllama(logContent) {
-  try {
-    const prompt = `
+function buildPrompt(logContent) {
+  return `
 You are a senior DevOps engineer.
 
 Analyze the following application log and return ONLY valid JSON.
@@ -31,32 +31,54 @@ Do not include explanations outside JSON.
 LOG:
 ${logContent}
 `;
-
-    const response = await axios.post("http://127.0.0.1:11434/api/generate", {
-      model: "llama3.1:8b",
-      prompt,
-      stream: false
-    });
-
-    const raw = response.data.response.trim();
-
-try {
-  return JSON.parse(raw);
-} catch {
-  return {
-    severity: "unknown",
-    summary: "The LLM returned a non-JSON response.",
-    rawResponse: raw
-  };
 }
 
-  } catch (error) {
-    console.error("Ollama error:", error.message);
+function parseOllamaResponse(rawResponse) {
+  if (typeof rawResponse !== "string" || rawResponse.trim() === "") {
+    throw new Error("Ollama returned an empty response.");
+  }
 
-    return "Failed to analyze log with Ollama.";
+  try {
+    const parsed = JSON.parse(rawResponse.trim());
+
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new Error("The parsed response is not an object.");
+    }
+
+    return parsed;
+  } catch (error) {
+    throw new Error(`Ollama did not return valid JSON: ${error.message}`);
   }
 }
 
+async function analyzeLogWithOllama(logContent) {
+  if (typeof logContent !== "string" || logContent.trim() === "") {
+    throw new Error("Log content must be a non-empty string.");
+  }
+
+  const response = await fetch(OLLAMA_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      model: OLLAMA_MODEL,
+      prompt: buildPrompt(logContent),
+      stream: false
+    }),
+    signal: AbortSignal.timeout(30000)
+  });
+
+  if (!response.ok) {
+    throw new Error(`Ollama request failed with status ${response.status}.`);
+  }
+
+  const data = await response.json();
+  return parseOllamaResponse(data.response);
+}
+
 module.exports = {
-  analyzeLogWithOllama
+  analyzeLogWithOllama,
+  buildPrompt,
+  parseOllamaResponse
 };
