@@ -1,169 +1,94 @@
 # AI Log Analyzer
 
-A local-first Node.js API that accepts application log files, sends their contents to an Ollama model, and returns structured diagnostic JSON.
+Local log analysis app powered by Node.js, Express, and Ollama.
 
-The project demonstrates backend API design, file-upload handling, local LLM integration, structured output parsing, temporary-file cleanup, and failure-aware responses.
+> Portfolio and educational project. Run locally; do not expose the service to untrusted networks. AI-generated diagnoses are hypotheses, not verified root causes.
 
-> Portfolio and educational project. Logs can contain sensitive data: review and sanitize them before processing.
+Upload a `.log` or `.txt` file to receive a structured diagnosis with severity, summary, detected issues, possible causes, suggested fixes, and recommended actions.
 
-## Architecture
+## Run locally
 
-```mermaid
-flowchart LR
-    A["Client"] -->|".txt upload"| B["Express API"]
-    B --> C["Multer validation"]
-    C --> D["Temporary file"]
-    D --> E["Ollama provider"]
-    E --> F["Local Llama model"]
-    F --> G["JSON validation"]
-    G --> H["Structured response"]
-    D --> I["Automatic cleanup"]
-```
-
-## Features
-
-- `.txt` log upload API
-- 1 MB upload limit
-- Local Ollama inference
-- Strict JSON response parsing
-- Configurable model and Ollama endpoint
-- Automatic temporary-file deletion
-- Health-check endpoint
-- Built-in unit tests using `node:test`
-
-## Tech stack
-
-- Node.js 18+
-- Express
-- Multer
-- Ollama
-- Llama 3.1
-
-## Quick start
-
-### Requirements
-
-- Node.js 18 or newer
-- [Ollama](https://ollama.com/)
-- The `llama3.1:8b` model, or another configured local model
-
-### Installation
+Requires Node.js, npm, Ollama, and an installed model.
 
 ```bash
-git clone https://github.com/Smekkamite/ai-log-analyzer.git
-cd ai-log-analyzer
 npm install
-copy .env.example .env
 ollama pull llama3.1:8b
 npm start
 ```
 
-The API starts at `http://localhost:3000`.
+Ensure the Ollama service is running before analyzing a log. On Windows, the Ollama desktop app may already be running it.
 
-## Configuration
+Open **http://127.0.0.1:3000/app/** in your browser. The dashboard and API are served from the same local Express process. For development, use `npm run dev`.
 
-```text
-PORT=3000
-OLLAMA_URL=http://127.0.0.1:11434/api/generate
-OLLAMA_MODEL=llama3.1:8b
-```
+### Configuration
 
-## API
+- `OLLAMA_MODEL`: model name, default `llama3.1:8b`. For example, you can choose an installed `qwen3.5:4b`.
+- `OLLAMA_URL`: full Ollama generation endpoint, default `http://127.0.0.1:11434/api/generate`.
+- `HOST`: Express binding address, default `127.0.0.1` (local machine only).
+- `PORT`: Express port, default `3000`.
+- `OLLAMA_TIMEOUT_MS`: provider timeout in milliseconds, default `120000` (accepted range 1000–300000). The dashboard allows an extra 15 seconds. Timeouts return HTTP 504; other provider failures return HTTP 503.
+- `OLLAMA_THINK`: optional `true` or `false` for thinking-capable models. Defaults to disabled for Qwen3-family models; omitted for other models unless explicitly configured.
 
-### Health check
+In PowerShell, for example, set `$env:OLLAMA_MODEL = "qwen3.5:4b"` before `npm start`.
 
-```http
-GET /health
-```
+## Uploads and API
 
-### Read a log file
+Both upload endpoints accept `multipart/form-data` with a file field named `logfile`, limited to **1 MiB** and to **.log / .txt** filenames. Files are processed in memory; the app does not save upload copies on disk.
 
-```http
-POST /upload-log
-Content-Type: multipart/form-data
-Field: logfile
-```
+- `GET /health`: API process health (does not check Ollama connectivity).
+- `POST /upload-log`: returns filename, size, and raw log content.
+- `POST /analyze-log`: sends sanitized log text to the configured Ollama endpoint and returns the analysis.
 
-### Analyze a log file
-
-```http
-POST /analyze-log
-Content-Type: multipart/form-data
-Field: logfile
-```
-
-PowerShell example:
-
-```powershell
-curl.exe -F "logfile=@sample-log.txt" http://localhost:3000/analyze-log
-```
-
-Example response:
+Example `/analyze-log` response:
 
 ```json
 {
-  "filename": "sample-log.txt",
+  "filename": "example.log",
   "analysis": {
     "severity": "high",
-    "summary": "Database connectivity is degraded.",
+    "summary": "Database requests are timing out.",
     "issues": [
       {
         "type": "error",
         "message": "Database connection timeout",
-        "possibleCause": "Database or network unavailability",
-        "suggestedFix": "Check database health and connection settings"
+        "possibleCause": "Network or database availability issue",
+        "suggestedFix": "Check connectivity and database service health"
       }
     ],
-    "recommendedActions": [
-      "Verify database availability",
-      "Inspect network and timeout configuration"
-    ]
+    "recommendedActions": ["Check the database service", "Inspect recent network errors"]
   }
 }
 ```
 
-## Testing
+Ollama is given only the most recent 24,000 characters of long logs. Common `password=...` and `Authorization: Bearer ...` secrets are redacted before sending; this is a best-effort filter, so avoid uploading logs that contain other sensitive information.
+
+## Tests
 
 ```bash
 npm test
 ```
 
-The current tests verify prompt construction and structured-response parsing without requiring a running Ollama instance.
+The Node test suite covers upload validation, response handling, Ollama JSON validation, timeouts, and basic credential redaction. The provider requests schema-constrained JSON from Ollama and independently validates the response. Use an Ollama version supporting structured outputs.
 
-## Project structure
+## Possible next steps
 
-```text
-ai-log-analyzer/
-├── backend/
-│   ├── services/
-│   │   └── ollamaProvider.js
-│   └── server.js
-├── test/
-│   └── ollamaProvider.test.js
-├── .env.example
-├── .gitignore
-├── LICENSE
-├── package.json
-├── sample-log.txt
-└── README.md
+- More comprehensive secret redaction and log-format support
+- Local end-to-end tests with a real Ollama model
+- Authentication and hardening before any network deployment
+- Azure deployment and storage integrations
+
+## Architecture
+
+```mermaid
+flowchart LR
+    UI[Browser dashboard] --> API[Express API]
+    API --> V[In-memory upload validation]
+    V --> R[Bounded log and best-effort redaction]
+    R --> O[Ollama structured generation]
+    O --> S[Independent schema validation]
+    S --> UI
 ```
-
-## Limitations
-
-- Analysis quality depends on the selected model.
-- The project does not redact sensitive log fields automatically.
-- There is no authentication or rate limiting.
-- It is designed for local evaluation, not unattended public deployment.
-- LLM output is validated as JSON but not yet against a complete JSON Schema.
-
-## Roadmap
-
-- Add JSON Schema validation
-- Add deterministic pre-analysis metrics
-- Add redaction for common secrets and personal data
-- Add integration tests with a mocked Ollama endpoint
-- Add an optional frontend dashboard
 
 ## License
 
-MIT
+MIT.

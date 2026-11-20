@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI Log Analyzer</title>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; background: radial-gradient(ellipse at 20% 0%, #173754 0%, transparent 43%), #0b1220; color: #e4ebf6; }
+    .shell { width: min(1100px, calc(100% - 32px)); margin: 0 auto; padding: 54px 0 70px; }
+    .eyebrow { text-transform: uppercase; letter-spacing: .17em; color: #70c5ee; font-size: 12px; font-weight: 800; }
+    h1 { font-size: clamp(32px, 5vw, 52px); margin: 8px 0 8px; letter-spacing: -.04em; }
+    .lead { color: #a7b7cc; max-width: 610px; line-height: 1.6; margin: 0 0 30px; }
+    .layout { display: grid; grid-template-columns: minmax(270px, 360px) minmax(0, 1fr); gap: 22px; align-items: start; }
+    .panel { background: #111e30; border: 1px solid #2a3d56; border-radius: 16px; padding: 24px; box-shadow: 0 16px 40px #02071248; }
+    h2 { font-size: 19px; margin: 0 0 18px; letter-spacing: -.015em; }
+    .hint { color: #90a4be; line-height: 1.55; font-size: 13px; }
+    .picker { display: block; cursor: pointer; border: 1px dashed #5781a5; border-radius: 12px; padding: 26px 18px; text-align: center; background: #162941; transition: border-color .2s, background .2s; }
+    .picker:hover, .picker:focus-within { border-color: #79d7fc; background: #1a3452; }
+    .picker strong { display: block; margin: 9px 0 3px; font-size: 15px; }
+    .picker small { color: #9eb0c7; }
+    .picker input { width: 100%; max-width: 230px; margin-top: 14px; font-size: 12px; color: #aac0d8; }
+    .filename { margin: 14px 0 18px; min-height: 20px; color: #b9cadf; font-size: 13px; overflow-wrap: anywhere; }
+    button { appearance: none; width: 100%; padding: 13px 18px; border: 0; border-radius: 9px; background: #59c3ed; color: #071827; font-weight: 800; cursor: pointer; font-size: 14px; }
+    button:hover:not(:disabled) { background: #8bdcf6; }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    .state { min-height: 24px; margin-top: 14px; font-size: 13px; color: #9fb6ce; line-height: 1.5; }
+    .state.error { color: #ff9e9e; }
+    .result-top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+    .result-top h2 { margin: 0; }
+    .badge { display: inline-block; padding: 6px 11px; border-radius: 999px; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .07em; background: #29394f; color: #c4d5e7; }
+    .badge.low { background: #173e37; color: #84e2bd; }
+    .badge.medium { background: #56461e; color: #ffd47a; }
+    .badge.high { background: #593721; color: #ffb889; }
+    .badge.critical { background: #602935; color: #ffb1c3; }
+    .summary { margin: 20px 0; line-height: 1.65; font-size: 15px; white-space: pre-wrap; }
+    .section-title { padding-top: 18px; margin: 20px 0 12px; border-top: 1px solid #2a3d56; font-size: 14px; font-weight: 800; }
+    .issue { border: 1px solid #2a3d56; border-radius: 11px; padding: 14px; margin-bottom: 10px; background: #14243a; }
+    .issue-head { font-weight: 800; line-height: 1.5; overflow-wrap: anywhere; }
+    .issue-type { display: inline-block; margin-right: 8px; font-size: 10px; padding: 3px 7px; border-radius: 5px; text-transform: uppercase; background: #304962; color: #b6d3ec; vertical-align: 1px; }
+    .issue-detail { font-size: 13px; color: #abc0d7; margin-top: 9px; line-height: 1.5; overflow-wrap: anywhere; }
+    .issue-detail strong { color: #d8e5f5; }
+    ol { margin: 8px 0 0; padding-left: 24px; color: #c8d6e5; line-height: 1.6; }
+    li { margin-bottom: 8px; overflow-wrap: anywhere; }
+    .empty { color: #8da2bb; font-size: 14px; line-height: 1.6; }
+    .footnote { color: #8298b1; font-size: 12px; margin-top: 22px; line-height: 1.5; }
+    [hidden] { display: none !important; }
+    @media (max-width: 760px) { .shell { padding-top: 28px; } .layout { grid-template-columns: 1fr; } .panel { padding: 20px; } }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <div class="eyebrow">Local observability toolkit</div>
+    <h1>AI Log Analyzer</h1>
+    <p class="lead">Upload an application log and get a structured diagnosis from your local Ollama model.</p>
+    <div class="layout">
+      <section class="panel" aria-labelledby="upload-heading">
+        <h2 id="upload-heading">Analyze a log</h2>
+        <form id="analyze-form">
+          <label class="picker">
+            <span aria-hidden="true">▤</span>
+            <strong>Choose a log file</strong>
+            <small>.log or .txt, maximum 1 MB</small>
+            <input id="logfile" type="file" name="logfile" accept=".log,.txt,text/plain" required>
+          </label>
+          <div id="filename" class="filename">No file selected</div>
+          <button id="analyze-button" type="submit">Analyze log</button>
+        </form>
+        <p id="status" class="state" role="status" aria-live="polite"></p>
+        <p class="hint">Analysis runs through Ollama on your machine. Review sensitive logs before uploading.</p>
+      </section>
+      <section class="panel" aria-labelledby="result-heading">
+        <div class="result-top">
+          <h2 id="result-heading">Analysis</h2>
+          <span id="severity" class="badge">Not analyzed</span>
+        </div>
+        <p id="summary" class="summary empty">Your results will appear here after the analysis completes.</p>
+        <div id="details" hidden>
+          <h3 class="section-title">Detected issues</h3>
+          <div id="issues"></div>
+          <h3 class="section-title">Recommended actions</h3>
+          <ol id="actions"></ol>
+        </div>
+      </section>
+    </div>
+    <p class="footnote">AI-generated diagnoses can be inaccurate. Verify recommendations before applying changes to production systems.</p>
+  </main>
+  <script>
+    const form = document.getElementById("analyze-form");
+    const input = document.getElementById("logfile");
+    const button = document.getElementById("analyze-button");
+    const filename = document.getElementById("filename");
+    const status = document.getElementById("status");
+    const badge = document.getElementById("severity");
+    const summary = document.getElementById("summary");
+    const details = document.getElementById("details");
+    const issues = document.getElementById("issues");
+    const actions = document.getElementById("actions");
+    const limit = 1024 * 1024;
+    const severities = new Set(["low", "medium", "high", "critical"]);
+
+    function element(tag, className, content) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (content !== undefined) node.textContent = String(content);
+      return node;
+    }
+
+    function render(analysis) {
+      const level = severities.has(analysis.severity) ? analysis.severity : "";
+      badge.className = "badge" + (level ? " " + level : "");
+      badge.textContent = level || "Unknown";
+      summary.className = "summary";
+      summary.textContent = analysis.summary || "No summary returned";
+      issues.replaceChildren();
+      actions.replaceChildren();
+
+      for (const item of Array.isArray(analysis.issues) ? analysis.issues : []) {
+        const card = element("article", "issue");
+        const head = element("div", "issue-head");
+        head.append(element("span", "issue-type", item.type || "info"));
+        head.append(document.createTextNode(item.message || "Unnamed issue"));
+        card.append(head);
+        if (item.possibleCause) {
+          const cause = element("div", "issue-detail");
+          cause.append(element("strong", "", "Possible cause: "));
+          cause.append(document.createTextNode(item.possibleCause));
+          card.append(cause);
+        }
+        if (item.suggestedFix) {
+          const fix = element("div", "issue-detail");
+          fix.append(element("strong", "", "Suggested fix: "));
+          fix.append(document.createTextNode(item.suggestedFix));
+          card.append(fix);
+        }
+        issues.append(card);
+      }
+      if (!issues.children.length) issues.append(element("p", "empty", "No specific issues detected."));
+      for (const action of Array.isArray(analysis.recommendedActions) ? analysis.recommendedActions : []) {
+        actions.append(element("li", "", action));
+      }
+      if (!actions.children.length) actions.append(element("li", "empty", "No additional actions suggested."));
+      details.hidden = false;
+    }
+
+    input.addEventListener("change", () => {
+      const file = input.files && input.files[0];
+      filename.textContent = file ? file.name + " (" + (file.size / 1024).toFixed(1) + " KB)" : "No file selected";
+      status.textContent = "";
+      status.className = "state";
+    });
+
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      const file = input.files && input.files[0];
+      if (!file) return;
+      if (!/\.(log|txt)$/i.test(file.name)) {
+        status.textContent = "Please choose a .log or .txt file.";
+        status.className = "state error";
+        return;
+      }
+      if (file.size > limit) {
+        status.textContent = "File exceeds the 1 MB size limit.";
+        status.className = "state error";
+        return;
+      }
+
+      button.disabled = true;
+      status.className = "state";
+      status.textContent = "Analyzing with Ollama…";
+      let backendTimeoutMs = 300000;
+      try {
+        const configResponse = await fetch("/health", { signal: AbortSignal.timeout(5000) });
+        if (configResponse.ok) {
+          const config = await configResponse.json();
+          if (Number.isInteger(config.analysisTimeoutMs) &&
+              config.analysisTimeoutMs >= 1000 && config.analysisTimeoutMs <= 300000) {
+            backendTimeoutMs = config.analysisTimeoutMs;
+          }
+        }
+      } catch { /* Keep the upper-bound fallback if health is unavailable. */ }
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), backendTimeoutMs + 15000);
+      try {
+        const body = new FormData();
+        body.append("logfile", file);
+        const response = await fetch("/analyze-log", { method: "POST", body, signal: controller.signal });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "Analysis request failed");
+        if (!result.analysis || typeof result.analysis !== "object") throw new Error("Unexpected analysis response");
+        render(result.analysis);
+        status.textContent = "Analysis complete: " + (result.filename || file.name);
+      } catch (error) {
+        status.className = "state error";
+        status.textContent = error.name === "AbortError" ? "Request timed out. Check Ollama and try again." : error.message;
+      } finally {
+        clearTimeout(timeout);
+        button.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
